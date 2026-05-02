@@ -164,7 +164,8 @@ const App = {
             cronjobs: 'Cron Jobs',
             credentials: 'Credentials',
             sessions: 'Sessions',
-            skills: 'Skills'
+            skills: 'Skills',
+            usage: 'Usage & System'
         };
         document.getElementById('pageTitle').textContent = titles[page] || page;
 
@@ -191,6 +192,9 @@ const App = {
                 break;
             case 'skills':
                 await Skills.load();
+                break;
+            case 'usage':
+                await Usage.load();
                 break;
         }
     },
@@ -783,6 +787,189 @@ const Skills = {
                 skill.enabled = !enabled;
             }
             this.render();
+        }
+    }
+};
+
+// =====================================================
+// Usage & System Module
+// =====================================================
+
+const Usage = {
+    async load() {
+        try {
+            const data = await API.get('/api/usage');
+            this.renderModelInfo(data.model);
+            this.renderAvailability(data.availability);
+            this.renderUsageStats(data.usage);
+            this.renderSystemInfo(data.system);
+            this.renderResourceInfo(data.system);
+        } catch (error) {
+            Toast.error('Failed to load usage data');
+        }
+    },
+
+    renderModelInfo(model) {
+        const el = document.getElementById('modelInfo');
+        el.innerHTML = `
+            <div style="display: flex; flex-direction: column; gap: 12px;">
+                <div class="info-row">
+                    <span class="info-label">Model</span>
+                    <span class="info-value" style="font-weight: 600; font-size: 16px;">${model.name}</span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label">Provider</span>
+                    <span class="info-value">${model.provider}</span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label">Base URL</span>
+                    <span class="info-value" style="font-family: var(--font-mono); font-size: 12px; word-break: break-all;">${model.base_url}</span>
+                </div>
+            </div>
+        `;
+    },
+
+    renderAvailability(avail) {
+        const el = document.getElementById('availabilityInfo');
+        const statusColors = {
+            available: 'var(--success)',
+            error: 'var(--error)',
+            no_key: 'var(--warning)',
+            unknown: 'var(--text-muted)'
+        };
+        const statusLabels = {
+            available: '✅ Available',
+            error: '❌ Error',
+            no_key: '⚠️ No API Key',
+            unknown: '❓ Unknown'
+        };
+        el.innerHTML = `
+            <div style="display: flex; flex-direction: column; gap: 12px;">
+                <div class="info-row">
+                    <span class="info-label">Status</span>
+                    <span class="info-value" style="color: ${statusColors[avail.status] || 'var(--text-muted)'}; font-weight: 600;">
+                        ${statusLabels[avail.status] || avail.status}
+                    </span>
+                </div>
+                ${avail.latency_ms !== null ? `
+                <div class="info-row">
+                    <span class="info-label">Latency</span>
+                    <span class="info-value">${avail.latency_ms}ms</span>
+                </div>
+                ` : ''}
+                ${avail.error ? `
+                <div class="info-row">
+                    <span class="info-label">Error</span>
+                    <span class="info-value" style="color: var(--error); font-size: 12px; word-break: break-all;">${avail.error}</span>
+                </div>
+                ` : ''}
+            </div>
+        `;
+    },
+
+    renderUsageStats(usage) {
+        const el = document.getElementById('usageStats');
+        if (!usage || usage.error || !usage.models || usage.models.length === 0) {
+            el.innerHTML = `<p class="text-muted">${usage?.error || 'No usage data available for this provider'}</p>`;
+            return;
+        }
+
+        let html = `<div class="usage-grid">`;
+        for (const m of usage.models) {
+            const ivPct = m.interval.total > 0 ? Math.round(m.interval.used / m.interval.total * 100) : 0;
+            const wkPct = m.weekly.total > 0 ? Math.round(m.weekly.used / m.weekly.total * 100) : 0;
+            html += `
+                <div class="usage-card">
+                    <div class="usage-card-header">
+                        <span class="usage-model-name">${m.name}</span>
+                    </div>
+                    <div class="usage-bars">
+                        <div class="usage-bar-group">
+                            <div class="usage-bar-label">
+                                <span>This Period</span>
+                                <span>${m.interval.used} / ${m.interval.total}</span>
+                            </div>
+                            <div class="usage-bar">
+                                <div class="usage-bar-fill ${ivPct > 80 ? 'danger' : ivPct > 50 ? 'warning' : ''}" style="width: ${ivPct}%"></div>
+                            </div>
+                        </div>
+                        <div class="usage-bar-group">
+                            <div class="usage-bar-label">
+                                <span>This Week</span>
+                                <span>${m.weekly.used} / ${m.weekly.total}</span>
+                            </div>
+                            <div class="usage-bar">
+                                <div class="usage-bar-fill ${wkPct > 80 ? 'danger' : wkPct > 50 ? 'warning' : ''}" style="width: ${wkPct}%"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+        html += `</div>`;
+        el.innerHTML = html;
+    },
+
+    renderSystemInfo(sys) {
+        const el = document.getElementById('systemInfo');
+        if (!sys) { el.innerHTML = '<p class="text-muted">No system info</p>'; return; }
+        el.innerHTML = `
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+                <div class="info-row"><span class="info-label">Hostname</span><span class="info-value">${sys.hostname || 'N/A'}</span></div>
+                <div class="info-row"><span class="info-label">OS</span><span class="info-value" style="font-size: 12px;">${sys.os || 'N/A'}</span></div>
+                <div class="info-row"><span class="info-label">Architecture</span><span class="info-value">${sys.arch || 'N/A'}</span></div>
+                <div class="info-row"><span class="info-label">Python</span><span class="info-value">${sys.python || 'N/A'}</span></div>
+                <div class="info-row"><span class="info-label">Uptime</span><span class="info-value">${sys.uptime || 'N/A'}</span></div>
+                ${sys.load_avg ? `<div class="info-row"><span class="info-label">Load Avg</span><span class="info-value">${sys.load_avg['1m']} / ${sys.load_avg['5m']} / ${sys.load_avg['15m']}</span></div>` : ''}
+                ${sys.hermes_processes !== undefined ? `<div class="info-row"><span class="info-label">Hermes Processes</span><span class="info-value">${sys.hermes_processes}</span></div>` : ''}
+            </div>
+        `;
+    },
+
+    renderResourceInfo(sys) {
+        const el = document.getElementById('resourceInfo');
+        if (!sys) { el.innerHTML = '<p class="text-muted">No resource info</p>'; return; }
+        
+        const mem = sys.memory || {};
+        const disk = sys.disk || {};
+        
+        el.innerHTML = `
+            <div style="display: flex; flex-direction: column; gap: 20px;">
+                <div>
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 6px;">
+                        <span style="font-weight: 500;">Memory</span>
+                        <span style="color: var(--text-secondary);">${mem.used_mb || 0}MB / ${mem.total_mb || 0}MB</span>
+                    </div>
+                    <div class="usage-bar" style="height: 8px;">
+                        <div class="usage-bar-fill ${(mem.usage_percent || 0) > 80 ? 'danger' : (mem.usage_percent || 0) > 50 ? 'warning' : ''}" style="width: ${mem.usage_percent || 0}%"></div>
+                    </div>
+                    <div style="text-align: right; font-size: 12px; color: var(--text-tertiary); margin-top: 4px;">${mem.usage_percent || 0}% used</div>
+                </div>
+                <div>
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 6px;">
+                        <span style="font-weight: 500;">Disk</span>
+                        <span style="color: var(--text-secondary);">${disk.used_gb || 0}GB / ${disk.total_gb || 0}GB</span>
+                    </div>
+                    <div class="usage-bar" style="height: 8px;">
+                        <div class="usage-bar-fill ${(disk.usage_percent || 0) > 80 ? 'danger' : (disk.usage_percent || 0) > 50 ? 'warning' : ''}" style="width: ${disk.usage_percent || 0}%"></div>
+                    </div>
+                    <div style="text-align: right; font-size: 12px; color: var(--text-tertiary); margin-top: 4px;">${disk.usage_percent || 0}% used</div>
+                </div>
+            </div>
+        `;
+    },
+
+    async testModel() {
+        Toast.info('Testing model connection...');
+        try {
+            const result = await API.get('/api/usage/test');
+            if (result.success) {
+                Toast.success(`Model is available! Latency: ${result.latency_ms}ms`);
+            } else {
+                Toast.error(`Model test failed: ${result.error}`);
+            }
+        } catch (error) {
+            Toast.error('Failed to test model');
         }
     }
 };

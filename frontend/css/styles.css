@@ -1234,3 +1234,99 @@ select.form-input {
         transform: rotate(360deg);
     }
 }
+
+/* =====================================================
+   Usage & System Page Styles
+   ===================================================== */
+
+.info-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.info-row:last-child {
+    border-bottom: none;
+}
+
+.info-label {
+    color: var(--text-tertiary);
+    font-size: 13px;
+}
+
+.info-value {
+    color: var(--text-primary);
+    font-size: 13px;
+    text-align: right;
+    max-width: 60%;
+}
+
+.usage-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 16px;
+}
+
+.usage-card {
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-primary);
+    border-radius: 12px;
+    padding: 16px;
+}
+
+.usage-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 14px;
+}
+
+.usage-model-name {
+    font-weight: 600;
+    font-size: 15px;
+    color: var(--text-primary);
+}
+
+.usage-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.usage-bar-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.usage-bar-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+.usage-bar {
+    width: 100%;
+    height: 6px;
+    background: var(--bg-primary);
+    border-radius: 3px;
+    overflow: hidden;
+}
+
+.usage-bar-fill {
+    height: 100%;
+    background: var(--accent-primary);
+    border-radius: 3px;
+    transition: width 0.6s ease;
+}
+
+.usage-bar-fill.warning {
+    background: var(--warning);
+}
+
+.usage-bar-fill.danger {
+    background: var(--error);
+}

@@ -58,6 +58,12 @@
                     </svg>
                     <span>Sessions</span>
                 </a>
+                <a href="#" class="nav-item" data-page="usage">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+                    </svg>
+                    <span>Usage & System</span>
+                </a>
                 <a href="#" class="nav-item" data-page="skills">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
@@ -351,6 +357,60 @@
                         <div class="card-body">
                             <div class="sessions-list" id="sessionsList">
                                 <p class="text-center text-muted">Loading sessions...</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Usage & System Page -->
+                <div class="page" id="page-usage">
+                    <div class="grid-2">
+                        <!-- Model Info Card -->
+                        <div class="card">
+                            <div class="card-header">
+                                <h2>🤖 Current Model</h2>
+                                <button class="btn btn-sm btn-primary" onclick="Usage.testModel()">Test Connection</button>
+                            </div>
+                            <div class="card-body" id="modelInfo">
+                                <p class="text-muted">Loading...</p>
+                            </div>
+                        </div>
+                        <!-- Availability Card -->
+                        <div class="card">
+                            <div class="card-header">
+                                <h2>📡 Model Availability</h2>
+                            </div>
+                            <div class="card-body" id="availabilityInfo">
+                                <p class="text-muted">Loading...</p>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- Usage Stats -->
+                    <div class="card">
+                        <div class="card-header">
+                            <h2>📊 Usage Statistics</h2>
+                            <button class="btn btn-secondary" onclick="Usage.load()">Refresh</button>
+                        </div>
+                        <div class="card-body" id="usageStats">
+                            <p class="text-muted">Loading usage data...</p>
+                        </div>
+                    </div>
+                    <!-- System Info -->
+                    <div class="grid-2">
+                        <div class="card">
+                            <div class="card-header">
+                                <h2>🖥️ System Info</h2>
+                            </div>
+                            <div class="card-body" id="systemInfo">
+                                <p class="text-muted">Loading system info...</p>
+                            </div>
+                        </div>
+                        <div class="card">
+                            <div class="card-header">
+                                <h2>💾 Resource Usage</h2>
+                            </div>
+                            <div class="card-body" id="resourceInfo">
+                                <p class="text-muted">Loading resources...</p>
                             </div>
                         </div>
                     </div>

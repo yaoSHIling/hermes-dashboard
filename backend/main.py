@@ -489,6 +489,292 @@ async def toggle_skill(skill_name: str, enabled: bool = Query(True)):
     }
 
 
+# --- Model Usage & Availability Endpoints ---
+
+@app.get("/api/usage")
+async def get_usage():
+    """Get model usage and availability information."""
+    import requests as req
+    import time
+    
+    # Read config to find current model and provider
+    config_result = run_hermes_command("cat ~/.hermes/config.yaml")
+    current_model = "unknown"
+    current_provider = "unknown"
+    base_url = ""
+    
+    if config_result["success"] and isinstance(config_result["data"], dict) and "raw_output" in config_result["data"]:
+        for line in config_result["data"]["raw_output"].split("\n"):
+            line = line.strip()
+            if line.startswith("default:"):
+                current_model = line.split(":", 1)[1].strip()
+            elif line.startswith("provider:"):
+                current_provider = line.split(":", 1)[1].strip()
+            elif line.startswith("base_url:"):
+                base_url = line.split(":", 1)[1].strip()
+    
+    # Check model availability by sending a tiny request
+    availability = {"status": "unknown", "latency_ms": None, "error": None}
+    try:
+        start = time.time()
+        # Read API key from credentials
+        auth_result = run_hermes_command("hermes auth list")
+        api_key = ""
+        if auth_result["success"] and isinstance(auth_result["data"], dict) and "raw_output" in auth_result["data"]:
+            for line in auth_result["data"]["raw_output"].split("\n"):
+                if current_provider.lower() in line.lower() and "api_key" in line:
+                    # Extract the env var name
+                    parts = line.strip().split()
+                    for p in parts:
+                        if p.startswith(current_provider.upper()) or p.endswith("_API_KEY"):
+                            env_var = p
+                            api_key = os.environ.get(env_var, "")
+                            break
+        
+        if base_url and api_key:
+            resp = req.post(
+                f"{base_url}/chat/completions",
+                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+                json={"model": current_model, "messages": [{"role": "user", "content": "hi"}], "max_tokens": 1},
+                timeout=10
+            )
+            latency = int((time.time() - start) * 1000)
+            if resp.status_code == 200:
+                availability = {"status": "available", "latency_ms": latency, "error": None}
+            else:
+                availability = {"status": "error", "latency_ms": latency, "error": f"HTTP {resp.status_code}: {resp.text[:200]}"}
+        else:
+            availability = {"status": "no_key", "latency_ms": None, "error": "No API key found for provider"}
+    except Exception as e:
+        availability = {"status": "error", "latency_ms": None, "error": str(e)}
+    
+    # Try to get usage stats from provider-specific API
+    usage_stats = {}
+    
+    # MiniMax usage
+    if "minimax" in current_provider.lower():
+        try:
+            mm_key = os.environ.get("MINIMAX_CN_API_KEY", "")
+            if mm_key:
+                resp = req.get(
+                    "https://www.minimaxi.com/v1/api/openplatform/coding_plan/remains",
+                    headers={"Authorization": f"Bearer {mm_key}", "Content-Type": "application/json"},
+                    timeout=10
+                )
+                if resp.status_code == 200:
+                    data = resp.json()
+                    models = data.get("model_remains", [])
+                    usage_stats = {
+                        "provider": "MiniMax",
+                        "models": []
+                    }
+                    for m in models:
+                        name = m.get("model_name", "")
+                        iv_total = m.get("current_interval_total_count", 0)
+                        iv_remain = m.get("current_interval_usage_count", 0)
+                        iv_used = iv_total - iv_remain
+                        wk_total = m.get("current_weekly_total_count", 0)
+                        wk_remain = m.get("current_weekly_usage_count", 0)
+                        wk_used = wk_total - wk_remain
+                        usage_stats["models"].append({
+                            "name": name,
+                            "interval": {"used": iv_used, "total": iv_total, "remain": iv_remain},
+                            "weekly": {"used": wk_used, "total": wk_total, "remain": wk_remain}
+                        })
+        except Exception as e:
+            usage_stats = {"error": str(e)}
+    
+    # System info
+    import platform
+    sys_info = {
+        "os": platform.platform(),
+        "python": platform.python_version(),
+        "hostname": platform.node(),
+    }
+    
+    # Memory info
+    try:
+        with open("/proc/meminfo") as f:
+            mem = {}
+            for line in f:
+                parts = line.split()
+                if parts[0] in ("MemTotal:", "MemAvailable:", "MemFree:"):
+                    mem[parts[0].rstrip(":")] = int(parts[1])
+            sys_info["memory"] = {
+                "total_mb": mem.get("MemTotal", 0) // 1024,
+                "available_mb": mem.get("MemAvailable", 0) // 1024,
+                "used_mb": (mem.get("MemTotal", 0) - mem.get("MemAvailable", 0)) // 1024,
+                "usage_percent": round((1 - mem.get("MemAvailable", 0) / max(mem.get("MemTotal", 1), 1)) * 100, 1)
+            }
+    except:
+        sys_info["memory"] = {}
+    
+    # Disk info
+    try:
+        st = os.statvfs("/")
+        sys_info["disk"] = {
+            "total_gb": round(st.f_blocks * st.f_frsize / (1024**3), 1),
+            "free_gb": round(st.f_bavail * st.f_frsize / (1024**3), 1),
+            "used_gb": round((st.f_blocks - st.f_bavail) * st.f_frsize / (1024**3), 1),
+            "usage_percent": round((1 - st.f_bavail / max(st.f_blocks, 1)) * 100, 1)
+        }
+    except:
+        sys_info["disk"] = {}
+    
+    # Uptime
+    try:
+        with open("/proc/uptime") as f:
+            uptime_secs = float(f.read().split()[0])
+            days = int(uptime_secs // 86400)
+            hours = int((uptime_secs % 86400) // 3600)
+            mins = int((uptime_secs % 3600) // 60)
+            sys_info["uptime"] = f"{days}d {hours}h {mins}m"
+    except:
+        sys_info["uptime"] = "unknown"
+    
+    return {
+        "model": {
+            "name": current_model,
+            "provider": current_provider,
+            "base_url": base_url
+        },
+        "availability": availability,
+        "usage": usage_stats,
+        "system": sys_info
+    }
+
+
+@app.get("/api/usage/test")
+async def test_model():
+    """Quick model availability test."""
+    import time
+    config_result = run_hermes_command("cat ~/.hermes/config.yaml")
+    current_model = "unknown"
+    current_provider = "unknown"
+    base_url = ""
+    
+    if config_result["success"] and isinstance(config_result["data"], dict) and "raw_output" in config_result["data"]:
+        for line in config_result["data"]["raw_output"].split("\n"):
+            line = line.strip()
+            if line.startswith("default:"):
+                current_model = line.split(":", 1)[1].strip()
+            elif line.startswith("provider:"):
+                current_provider = line.split(":", 1)[1].strip()
+            elif line.startswith("base_url:"):
+                base_url = line.split(":", 1)[1].strip()
+    
+    try:
+        import requests as req
+        auth_result = run_hermes_command("hermes auth list")
+        api_key = ""
+        if auth_result["success"] and isinstance(auth_result["data"], dict) and "raw_output" in auth_result["data"]:
+            for line in auth_result["data"]["raw_output"].split("\n"):
+                if current_provider.lower() in line.lower():
+                    parts = line.strip().split()
+                    for p in parts:
+                        if p.endswith("_API_KEY"):
+                            api_key = os.environ.get(p, "")
+                            break
+        
+        if not base_url or not api_key:
+            return {"success": False, "error": "Missing base_url or api_key"}
+        
+        start = time.time()
+        resp = req.post(
+            f"{base_url}/chat/completions",
+            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+            json={"model": current_model, "messages": [{"role": "user", "content": "ping"}], "max_tokens": 5},
+            timeout=15
+        )
+        latency = int((time.time() - start) * 1000)
+        
+        if resp.status_code == 200:
+            return {"success": True, "latency_ms": latency, "model": current_model}
+        else:
+            return {"success": False, "error": f"HTTP {resp.status_code}", "latency_ms": latency}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.get("/api/system")
+async def get_system_info():
+    """Get server system information."""
+    import platform
+    
+    sys_info = {
+        "os": platform.platform(),
+        "python": platform.python_version(),
+        "hostname": platform.node(),
+        "arch": platform.machine(),
+    }
+    
+    # Memory
+    try:
+        with open("/proc/meminfo") as f:
+            mem = {}
+            for line in f:
+                parts = line.split()
+                if parts[0] in ("MemTotal:", "MemAvailable:", "MemFree:"):
+                    mem[parts[0].rstrip(":")] = int(parts[1])
+            sys_info["memory"] = {
+                "total_mb": mem.get("MemTotal", 0) // 1024,
+                "available_mb": mem.get("MemAvailable", 0) // 1024,
+                "used_mb": (mem.get("MemTotal", 0) - mem.get("MemAvailable", 0)) // 1024,
+                "usage_percent": round((1 - mem.get("MemAvailable", 0) / max(mem.get("MemTotal", 1), 1)) * 100, 1)
+            }
+    except:
+        sys_info["memory"] = {}
+    
+    # Disk
+    try:
+        st = os.statvfs("/")
+        sys_info["disk"] = {
+            "total_gb": round(st.f_blocks * st.f_frsize / (1024**3), 1),
+            "free_gb": round(st.f_bavail * st.f_frsize / (1024**3), 1),
+            "used_gb": round((st.f_blocks - st.f_bavail) * st.f_frsize / (1024**3), 1),
+            "usage_percent": round((1 - st.f_bavail / max(st.f_blocks, 1)) * 100, 1)
+        }
+    except:
+        sys_info["disk"] = {}
+    
+    # Uptime
+    try:
+        with open("/proc/uptime") as f:
+            uptime_secs = float(f.read().split()[0])
+            days = int(uptime_secs // 86400)
+            hours = int((uptime_secs % 86400) // 3600)
+            mins = int((uptime_secs % 3600) // 60)
+            sys_info["uptime"] = f"{days}d {hours}h {mins}m"
+    except:
+        sys_info["uptime"] = "unknown"
+    
+    # Load average
+    try:
+        with open("/proc/loadavg") as f:
+            parts = f.read().split()
+            sys_info["load_avg"] = {"1m": float(parts[0]), "5m": float(parts[1]), "15m": float(parts[2])}
+    except:
+        sys_info["load_avg"] = {}
+    
+    # Network connections (count)
+    try:
+        result = run_hermes_command("ss -s")
+        if result["success"] and isinstance(result["data"], dict) and "raw_output" in result["data"]:
+            sys_info["network_summary"] = result["data"]["raw_output"][:500]
+    except:
+        pass
+    
+    # Hermes processes
+    try:
+        result = run_hermes_command("ps aux | grep hermes | grep -v grep | wc -l")
+        if result["success"] and isinstance(result["data"], dict) and "raw_output" in result["data"]:
+            sys_info["hermes_processes"] = int(result["data"]["raw_output"].strip())
+    except:
+        sys_info["hermes_processes"] = 0
+    
+    return sys_info
+
+
 # --- Frontend Serving ---
 
 # Mount static files

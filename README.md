@@ -10,6 +10,7 @@ A beautiful web dashboard for managing Hermes Agent features. Built with Python 
 
 - **📊 Dashboard Overview** - Real-time status of gateway, models, cron jobs, and credentials
 - **🤖 Models Management** - List available models, switch active model
+- **📡 Usage & System** - Model availability test, latency check, usage statistics, system resource monitoring (CPU, memory, disk)
 - **⏰ Cron Jobs** - Create, pause, resume, and remove scheduled tasks
 - **🔐 Credentials** - Manage API keys for various providers (OpenAI, Anthropic, Google, etc.)
 - **💬 Sessions** - View conversation history
@@ -118,6 +119,9 @@ Once the server is running, visit http://localhost:8000/docs for interactive API
 | `GET` | `/api/sessions/{id}` | Get session details |
 | `GET` | `/api/skills` | List available skills |
 | `POST` | `/api/skills/{name}/toggle` | Toggle skill enabled/disabled |
+| `GET` | `/api/usage` | Get model usage, availability, and system info |
+| `GET` | `/api/usage/test` | Test model connection (returns latency) |
+| `GET` | `/api/system` | Get server system information |
 
 ### Example: List Models
 
